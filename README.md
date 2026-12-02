@@ -36,9 +36,6 @@
 4. Open the `.cbp` project file in Code::Blocks.
 5. Build and Run the project.
 
-## 📸 Screenshots
-
-Screenshots of the game will be added here.
 
 ## 👨‍💻 Developer
 
