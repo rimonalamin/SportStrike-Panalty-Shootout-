@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SportStrike">
+  <meta name="theme-color" content="#050814">
+  <title>SportStrike</title>
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="icon" href="assets/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app" data-state="start">
+    <canvas id="game" aria-label="Penalty shootout pitch. Drag to aim, release to shoot."></canvas>
+
+    <div id="hud">
+      <div id="scoreboard">
+        <div class="cell player"><span>PLAYER</span><b>PLAYER 1</b></div>
+        <div class="cell"><span>GOALS</span><b id="goals" class="c-goal">0</b></div>
+        <div class="cell"><span>SAVES</span><b id="saves" class="c-save">0</b></div>
+        <div class="cell"><span>MISSES</span><b id="misses" class="c-miss">0</b></div>
+        <div class="cell"><span>TOTAL SHOTS</span><b id="shots">0 / 5</b></div>
+        <div class="cell"><span>GOAL %</span><b id="pct" class="c-pct">0%</b></div>
+      </div>
+      <div id="banner" role="status" aria-live="polite">
+        <div id="bannerTitle" class="stroke"></div>
+        <div id="bannerSub"></div>
+      </div>
+    </div>
+
+    <div id="bottom">
+      <span id="hint">Drag to aim &bull; release to shoot</span>
+      <button id="restart" type="button">&#8635; RESTART</button>
+    </div>
+
+    <section id="start" class="overlay">
+      <div class="titles">
+        <canvas class="deco left" width="120" height="120" aria-hidden="true"></canvas>
+        <div>
+          <div class="stroke t1" data-text="FOOTBALL"></div>
+          <div class="stroke t2" data-text="PENALTY SHOOTOUT"></div>
+        </div>
+        <canvas class="deco right" width="120" height="120" aria-hidden="true"></canvas>
+      </div>
+      <p class="tag">A 2D Computer Graphics Project &ndash; SportStrike web edition</p>
+      <div class="panel">
+        <h2>&ndash; CONTROLS &ndash;</h2>
+        <dl>
+          <dt>TOUCH + DRAG</dt><dd>Move the aiming target</dd>
+          <dt>RELEASE</dt><dd>Kick the ball (shoot)</dd>
+          <dt>TAP THE GOAL</dt><dd>Shoot straight at that zone</dd>
+          <dt>TAP AFTER SHOT</dt><dd>Next shot</dd>
+        </dl>
+      </div>
+      <p class="beat">5 PENALTIES PER ROUND &ndash; BEAT THE GOALKEEPER!</p>
+      <button id="play" class="big" type="button">PLAY</button>
+    </section>
+
+    <section id="gameover" class="overlay">
+      <div class="panel result">
+        <div class="stroke ft" data-text="FULL TIME"></div>
+        <p class="sub">FINAL RESULT</p>
+        <p class="c-goal">TOTAL GOALS : <span id="fGoals"></span></p>
+        <p class="c-save">TOTAL SAVES : <span id="fSaves"></span></p>
+        <p class="c-miss">TOTAL MISSES : <span id="fMisses"></span></p>
+        <p class="score">FINAL SCORE : <span id="fScore"></span></p>
+        <div id="verdict" class="stroke verdict"></div>
+        <button id="again" class="big" type="button">RESTART</button>
+      </div>
+    </section>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
