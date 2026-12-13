@@ -38,6 +38,19 @@ let ballTX = 500, ballTY = 497, ballVX = 0, ballVY = 0, ballLaunched = false;
 let keeperT = 0, keeperDiving = false;
 let kickFrame = -1, resultTimer = 0, frameCount = 0;
 
+// modes: CLASSIC is the original game; HARD adds a power meter and a keeper who learns your habits
+let hard = false, twoPlayers = false;
+try { hard = localStorage.getItem('sportstrike-hard') === '1'; twoPlayers = localStorage.getItem('sportstrike-two') === '1'; } catch (_) { /* private mode */ }
+const NAMES = ['RIMON', 'PLAYER 2'];
+const newStats = () => ({ goals: 0, saves: 0, misses: 0, shots: 0, history: [] });
+let players = [newStats(), newStats()], turn = 0;
+let flight = .022, blasted = false, powerStart = 0, lastPower = 0;
+
+function power() {                                        // swings 0 -> 1 -> 0
+  const ph = ((frameCount - powerStart) % 110) / 55;
+  return ph <= 1 ? ph : 2 - ph;
+}
+
 const confetti = Array.from({ length: 90 }, () => ({ x:0, y:0, vx:0, vy:0, rot:0, vr:0, color:'' }));
 let confettiActive = false;
 
@@ -389,7 +402,10 @@ function getKickPose() {
   else { const t = (f - 20) / (KICK_FRAMES - 20); kickTheta = (CONTACT_THETA + 14) * (1 - t); kickSc = CONTACT_SC + (1 - CONTACT_SC) * t; }
 }
 
-const SKIN = rgb(.93,.74,.60), RED = '#f42a41', GREEN = '#006a4e', DKGREEN = '#00533d';
+const SKIN = rgb(.93,.74,.60);
+const KITS = [{ shirt: '#006a4e', dark: '#00533d', trim: '#f42a41', number: '10' },     // Bangladesh green and red
+              { shirt: '#c8102e', dark: '#8c0b20', trim: '#ffffff', number: '7' }];
+let RED = KITS[0].trim, GREEN = KITS[0].shirt, DKGREEN = KITS[0].dark;
 
 function drawPlayerLeg(hipX, angle, yscale) {
   ctx.save(); ctx.translate(hipX, 80); ctx.rotate(angle * PI / 180); ctx.scale(1, yscale);
@@ -409,6 +425,8 @@ function drawPlayerArm(shoulderX, angle) {
   ctx.restore();
 }
 function drawPlayer() {
+  const kit = KITS[turn];
+  RED = kit.trim; GREEN = kit.shirt; DKGREEN = kit.dark;
   getKickPose();
   const k = kickFrame >= 0 ? Math.sin(PI * kickFrame / KICK_FRAMES) : 0;
   const bob = state === 'aiming' ? 1.5 * Math.sin(frameCount * .08) : 0;
@@ -418,13 +436,13 @@ function drawPlayer() {
   drawPlayerLeg(10, kickTheta, kickSc);                   // kicking leg
   drawPlayerLeg(-10, -2, 1);                              // standing leg
   poly(DKGREEN, -18, 62, 18, 62, 17, 88, -17, 88);        // shorts
-  rect(-.8, 62, .8, 72, '#00392a');
+  rect(-.8, 62, .8, 72, 'rgba(0,0,0,.35)');
   poly(GREEN, -17, 84, 17, 84, 23, 124, -23, 124);        // Bangladesh green jersey
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.stroke();
   rect(-17, 84, 17, 88, RED);
   rect(-9, 121, 9, 124, RED);                             // collar
-  text(0, 111, 'RIMON', 10, '#fff');
-  text(0, 92, '10', 19, '#fff');
+  text(0, 111, NAMES[turn], turn ? 8 : 10, '#fff');
+  text(0, 92, kit.number, 19, '#fff');
   drawPlayerArm(-23, -(12 + 35 * k));
   drawPlayerArm(23, 12 + 35 * k);
   rect(-5, 124, 5, 132, SKIN);
@@ -545,7 +563,7 @@ function render() {
 
 // read-only view of the game for the 3D renderer
 const snapshot = {
-  get state() { return state; }, get frameCount() { return frameCount; }, get lastResult() { return lastResult; },
+  get turn() { return turn; }, get state() { return state; }, get frameCount() { return frameCount; }, get lastResult() { return lastResult; },
   get selectedTarget() { return selectedTarget; }, get keeperDive() { return keeperDive; }, get keeperT() { return keeperT; },
   get kickFrame() { return kickFrame; }, get resultTimer() { return resultTimer; },
   get ballX() { return ballX; }, get ballY() { return ballY; }, get ballRot() { return ballRot; }, get ballT() { return ballT; },
@@ -578,6 +596,8 @@ const GLYPHS = {
   W: [14, 'M0 0L3.5 14L7 0L10.5 14L14 0'],
   Y: [10, 'M0 0L5 7L10 0M5 7V14'],
   '!': [0, 'M0 0V9M0 13.5V14'],
+  K: [9, 'M0 0V14M9 0L0 8M3 6L9 14'],
+  '2': [9, 'M0 3C1-1 9-1 9 3.5C9 7 0 11 0 14H9'],
 };
 function strokeText(el, str) {
   let x = 0, paths = '';
@@ -606,22 +626,36 @@ function updateHud() {
   $('goals').textContent = goals; $('saves').textContent = saves; $('misses').textContent = misses;
   $('shots').textContent = `${shots} / ${MAX_SHOTS}`; $('pct').textContent = pct + '%';
 
+  $('pname').textContent = NAMES[turn];
+  const match = `${NAMES[0]} ${players[0].goals} - ${players[1].goals} ${NAMES[1]}`;
   if (state === 'aiming') {
-    setBanner('SELECT YOUR DIRECTION', `SHOT ${shots + 1} OF ${MAX_SHOTS}  -  TARGET: ${targetName[selectedTarget]}`, '#fff', false);
-    $('hint').textContent = 'Drag to aim • release to shoot';
+    setBanner('SELECT YOUR DIRECTION', twoPlayers
+      ? `${NAMES[turn]}  -  SHOT ${shots + 1}/${MAX_SHOTS}  -  ${targetName[selectedTarget]}`
+      : `SHOT ${shots + 1} OF ${MAX_SHOTS}  -  TARGET: ${targetName[selectedTarget]}`, '#fff', false);
+    $('hint').textContent = hard ? 'Hold, aim, release in GREEN' : 'Drag to aim \u2022 release to shoot';
   } else if (state === 'shooting') {
-    setBanner('SHOOT!', `SHOT ${shots + 1} OF ${MAX_SHOTS}`, '#ffff33', false);
+    setBanner('SHOOT!', twoPlayers ? match : `SHOT ${shots + 1} OF ${MAX_SHOTS}`, '#ffff33', false);
   } else if (state === 'result') {
-    if (lastResult === 'goal') setBanner('GOAL!', 'WHAT A STRIKE!', '#33ff4d', true);
-    else if (lastResult === 'save') setBanner('SAVED!', 'THE KEEPER GUESSED RIGHT!', '#ff991a', true);
-    else setBanner('MISS!', 'THE BALL WENT OFF TARGET!', '#ff4040', true);
+    const say = text => twoPlayers ? match : text;
+    if (lastResult === 'goal') setBanner('GOAL!', say(hard && lastPower > .8 ? 'TOO HOT TO HANDLE!' : 'WHAT A STRIKE!'), '#33ff4d', true);
+    else if (lastResult === 'save') setBanner('SAVED!', say('THE KEEPER GUESSED RIGHT!'), '#ff991a', true);
+    else setBanner('MISS!', say('THE BALL WENT OFF TARGET!'), '#ff4040', true);
     $('hint').textContent = 'Tap to continue';
   } else if (state === 'gameover') {
-    $('fGoals').textContent = goals; $('fSaves').textContent = saves; $('fMisses').textContent = misses;
-    $('fScore').textContent = `${goals} / ${MAX_SHOTS}  (${pct}%)`;
     const v = $('verdict');
-    strokeText(v, goals >= 4 ? 'YOU WIN!' : goals >= 2 ? 'GOOD PERFORMANCE' : 'TRY AGAIN');
-    v.style.color = goals >= 4 ? '#4dff66' : goals >= 2 ? '#ffe64d' : '#ff4d4d';
+    $('result').classList.toggle('two', twoPlayers);
+    if (twoPlayers) {
+      const [one, two] = players;
+      $('versus').textContent = match;
+      $('detail').textContent = `Saves ${one.saves} - ${two.saves}   Misses ${one.misses} - ${two.misses}`;
+      strokeText(v, one.goals === two.goals ? 'DRAW!' : `${NAMES[one.goals > two.goals ? 0 : 1]} WINS!`);
+      v.style.color = one.goals === two.goals ? '#ffe64d' : '#4dff66';
+    } else {
+      $('fGoals').textContent = goals; $('fSaves').textContent = saves; $('fMisses').textContent = misses;
+      $('fScore').textContent = `${goals} / ${MAX_SHOTS}  (${pct}%)`;
+      strokeText(v, goals >= 4 ? 'YOU WIN!' : goals >= 2 ? 'GOOD PERFORMANCE' : 'TRY AGAIN');
+      v.style.color = goals >= 4 ? '#4dff66' : goals >= 2 ? '#ffe64d' : '#ff4d4d';
+    }
   }
 }
 
@@ -631,6 +665,12 @@ function resetBall() {
   ballScale = 1; ballRot = 0; ballT = 0; ballVX = 0; ballVY = 0; ballLaunched = false;
 }
 function nextShot() {
+  if (lastResult && twoPlayers) {                         // the other player steps up
+    turn = 1 - turn;
+    ({ goals, saves, misses, shots } = players[turn]);
+    selectedTarget = T_TC;
+  }
+  powerStart = frameCount;
   resetBall();
   keeperT = 0; keeperDiving = false; kickFrame = -1; lastResult = null; resultTimer = 0;
   state = shots >= MAX_SHOTS ? 'gameover' : 'aiming';
@@ -640,6 +680,7 @@ function nextShot() {
 }
 function resetGame() {
   goals = saves = misses = shots = 0;
+  players = [newStats(), newStats()]; turn = 0; lastResult = null;
   selectedTarget = T_TC;
   confettiActive = false;
   nextShot();
@@ -649,11 +690,20 @@ function shootBall() {
   if (state !== 'aiming') return;                         // cannot shoot twice
   ballTX = targetX[selectedTarget];
   ballTY = targetY[selectedTarget];
-  if (rand(100) < 14) {                                   // inaccurate shot
-    if (selectedTarget === T_TC || rand(2) === 0) ballTY = GOAL_T + 45;
+  const p = hard ? power() : 0;
+  lastPower = p;
+  const strong = hard && p > .8;
+  const missChance = !hard ? 14 : strong ? 4 + (p - .8) * 280 : 4;
+  if (rand(100) < missChance) {                           // inaccurate shot
+    if (strong || selectedTarget === T_TC || rand(2) === 0) ballTY = GOAL_T + 45;
     else ballTX += ballTX < 500 ? -125 : 125;
   }
-  keeperDive = rand(5);
+  const seen = players[turn].history;
+  keeperDive = hard && seen.length && rand(100) < 50 ? seen[rand(seen.length)] : rand(5);
+  if (hard && p < .55 && rand(100) < 25) keeperDive = selectedTarget;   // a soft shot is easy to read
+  blasted = strong && rand(100) < 35;                     // too hot to hold
+  flight = hard ? .016 + .012 * p : .022;
+  seen.push(selectedTarget);
   keeperT = 0; keeperDiving = false; ballT = 0; ballLaunched = false;
   kickFrame = 0;
   state = 'shooting';
@@ -664,7 +714,7 @@ function checkResult() {
   const dx = (ballTX - BALL_START_X) * .022, dy = (ballTY - BALL_START_Y) * .022;
   if (!inFrame) {
     lastResult = 'miss'; misses++; ballVX = dx; ballVY = dy;
-  } else if (keeperDive === selectedTarget) {
+  } else if (keeperDive === selectedTarget && !blasted) {
     lastResult = 'save'; saves++;
     let dir = ballTX < 500 ? -1 : 1;
     if (selectedTarget === T_TC) dir = rand(2) ? 1 : -1;
@@ -675,6 +725,7 @@ function checkResult() {
   }
   sound.play(lastResult === 'goal' ? 'goal' : lastResult === 'save' ? 'save' : 'miss');
   shots++; resultTimer = 0; state = 'result';
+  Object.assign(players[turn], { goals, saves, misses, shots });
   updateHud();
 }
 function updateAnimation() {
@@ -685,7 +736,7 @@ function updateAnimation() {
   if (state === 'shooting') {
     if (!ballLaunched && kickFrame >= 14) { ballLaunched = true; keeperDiving = true; sound.play('kick'); }
     if (ballLaunched) {
-      ballT = Math.min(1, ballT + .022);
+      ballT = Math.min(1, ballT + flight);
       ballX = BALL_START_X + (ballTX - BALL_START_X) * ballT;
       ballY = BALL_START_Y + (ballTY - BALL_START_Y) * ballT + 35 * Math.sin(PI * ballT);
       ballScale = 1 - .45 * ballT;
@@ -752,6 +803,7 @@ function pressStart(id, x, y) {
   if (state !== 'aiming' || drag.id !== null) return;      // one finger only
   Object.assign(drag, { id, sx: x, sy: y, x, y, moved: false, onGoal: false,
                         ax: targetX[selectedTarget], ay: targetY[selectedTarget] });
+  powerStart = frameCount;
   aimFrom(x, y);
 }
 function pressMove(id, x, y) { if (id === drag.id) aimFrom(x, y); }
@@ -801,6 +853,22 @@ function showMute() {
 for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => { sound.toggle(); showMute(); });
 showMute();
 
+function showModes() {
+  for (const b of document.querySelectorAll('.players')) b.textContent = twoPlayers ? '2 PLAYERS' : '1 PLAYER';
+  for (const b of document.querySelectorAll('.level')) b.textContent = hard ? 'HARD' : 'CLASSIC';
+}
+function save(key, on) { try { localStorage.setItem(key, on ? '1' : '0'); } catch (_) { /* ignore */ } }
+for (const b of document.querySelectorAll('.players')) b.addEventListener('click', () => { twoPlayers = !twoPlayers; save('sportstrike-two', twoPlayers); showModes(); });
+for (const b of document.querySelectorAll('.level')) b.addEventListener('click', () => { hard = !hard; save('sportstrike-hard', hard); showModes(); });
+showModes();
+
+const meter = $('power'), needle = meter.firstElementChild;
+function updateMeter() {
+  const show = hard && state === 'aiming';
+  if (meter.hidden === show) meter.hidden = !show;
+  if (show) needle.style.left = (drag.id === null ? 0 : power() * 100) + '%';
+}
+
 /* ---------- keyboard (the original desktop controls) ---------- */
 const arrows = {
   ArrowLeft:  t => t === T_TC ? T_TL : t === T_TR ? T_TC : t === T_BR ? T_BL : t,
@@ -848,6 +916,7 @@ function loop(now) {
   acc += Math.min(100, last ? now - last : STEP_MS);
   last = now;
   while (acc >= STEP_MS) { updateAnimation(); acc -= STEP_MS; }
+  updateMeter();
   render();
   requestAnimationFrame(loop);
 }

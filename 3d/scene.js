@@ -51,7 +51,8 @@ if (renderer) {
   const rimon = makeHuman({ shirt: '#006a4e', trim: '#f42a41', shorts: '#00533d', socks: '#006a4e', name: 'RIMON', number: '10' });
   const keeper = makeHuman({ shirt: '#f7d417', trim: '#141419', shorts: '#17171c', socks: '#f7d417', number: '1', print: '#141419', gloves: '#ff730d', skin: '#d29c78' });
   const referee = makeHuman({ shirt: '#16181f', trim: '#e8ff3a', shorts: '#101116', socks: '#16181f', skin: '#a87050' });
-  scene.add(rimon.root, referee.root);
+  const rival = makeHuman({ shirt: '#c8102e', trim: '#ffffff', shorts: '#8c0b20', socks: '#c8102e', name: 'PLAYER 2', number: '7', skin: '#d8a178', beard: true });
+  scene.add(rimon.root, rival.root, referee.root);
   const keeperPivot = new THREE.Group();                      // rotates about the hips, like the 2D keeper
   keeper.root.position.y = -.95;
   keeperPivot.add(keeper.root);
@@ -139,9 +140,11 @@ if (renderer) {
         yaw = lerp(PI, 0.25, smooth((s.resultTimer - 8) / 45));   // turns to the camera
       } else mix(shot, IDLE, DESPAIR, t);
     }
-    rimon.root.position.set(x, 0, z);
-    rimon.root.rotation.y = yaw;
-    applyPose(rimon, shot);
+    const man = s.turn ? rival : rimon;
+    rimon.root.visible = man === rimon; rival.root.visible = man === rival;
+    man.root.position.set(x, 0, z);
+    man.root.rotation.y = yaw;
+    applyPose(man, shot);
   }
 
   /* ---------- goalkeeper: hip path and tilt are the same numbers as the 2D game ---------- */
@@ -258,6 +261,50 @@ if (renderer) {
     confettiMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /* ---------- ball trail and turf kicked up by the boot ---------- */
+  const trail = Array.from({ length: 9 }, (_, k) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * (.8 - k * .07), 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .26 - k * .027, depthWrite: false }));
+    m.visible = false; scene.add(m); return m;
+  });
+  const path = [];
+  const turf = Array.from({ length: 16 }, (_, k) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.05, .05), new THREE.MeshBasicMaterial({ color: k % 3 ? 0x5cc24a : 0x7a5a33, side: THREE.DoubleSide }));
+    m.visible = false; scene.add(m); return m;
+  });
+  let sprayFrom = -1, pathFrame = -1;
+  function updateEffects(s) {
+    const flying = s.state === 'shooting' && s.ballLaunched;
+    if (!flying) path.length = 0;
+    else if (s.frameCount !== pathFrame) {
+      if (!path.length) sprayFrom = s.frameCount;
+      path.unshift(football.position.clone()); path.length = Math.min(path.length, trail.length + 1);
+      pathFrame = s.frameCount;
+    }
+    trail.forEach((m, k) => { m.visible = k + 1 < path.length; if (m.visible) m.position.copy(path[k + 1]); });
+    const age = sprayFrom < 0 ? 99 : s.frameCount - sprayFrom;
+    turf.forEach((m, k) => {
+      m.visible = age < 28 && s.state !== 'aiming';
+      if (!m.visible) return;
+      const a = k * 2.4, v = .012 + (k % 5) * .004;
+      m.position.set(Math.cos(a) * v * age, Math.max(.01, (.045 + (k % 4) * .012) * age - .0034 * age * age), SPOT_Z + Math.sin(a) * v * age * .6 - age * .012);
+      m.rotation.set(age * .3 + k, age * .2, k);
+    });
+  }
+
+  /* ---------- close-up of the scorer ---------- */
+  const closeCam = new THREE.PerspectiveCamera(40, 1, .3, 160);
+  function liveCamera(s) {
+    if (s.state !== 'result' || s.lastResult !== 'goal' || s.resultTimer < 62) return camera;
+    const t = (s.resultTimer - 62) / 73, swing = lerp(.7, -.15, smooth(t)), far = wide ? 4.6 : 5.6;
+    closeCam.aspect = width / height;
+    closeCam.fov = wide ? 36 : 46;
+    closeCam.updateProjectionMatrix();
+    closeCam.position.set(-.2 + Math.sin(swing) * far, 1.35 + .25 * t, SPOT_Z + .28 + Math.cos(swing) * far);
+    closeCam.lookAt(-.2, wide ? 1.3 : 1.45, SPOT_Z + .28);
+    return closeCam;
+  }
+
   /* ---------- camera: fits any screen, then pushes in towards the goal while the ball flies ---------- */
   const framing = [[-4, 0, 0], [4, 0, 0], [-4, 2.75, 0], [4, 2.75, 0], [-1.25, 0, 12.1], [-1.25, 1.85, 11.9], [.3, 0, 11]]
     .map(a => new THREE.Vector3(...a).applyMatrix4(camera.matrixWorldInverse))
@@ -311,11 +358,11 @@ if (renderer) {
   const touch = document.getElementById('touch');
   function render(s) {
     updateCamera(s);
-    updateShooter(s); updateKeeper(s); updateReferee(s); updateBall(s); updateAim(s); updateConfetti(s);
+    updateShooter(s); updateKeeper(s); updateReferee(s); updateBall(s); updateAim(s); updateConfetti(s); updateEffects(s);
     stadium.update(s.frameCount, s.state === 'result' && s.lastResult === 'goal' ? s.resultTimer : -1);
     touch.hidden = s.drag.id === null;
     if (!touch.hidden) { touch.style.left = s.drag.x + 'px'; touch.style.top = s.drag.y + 'px'; }
-    renderer.render(scene, camera);
+    renderer.render(scene, liveCamera(s));
   }
 
   window.SportStrikeRenderer = { resize, render, pick, info: renderer.info };

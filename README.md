@@ -11,6 +11,13 @@ HTML5 Canvas port of the C++ / OpenGL / FreeGLUT game
 The shooter is **RIMON**, number 10, in Bangladesh green and red.
 Sounds are synthesised with Web Audio (no audio files). Use the SOUND button to mute; on iPhone also check Silent mode.
 
+## Modes (buttons on the start and final screens)
+- **1 / 2 players:** two players take turns on one phone, 5 shots each; the second wears red, number 7.
+- **CLASSIC:** the original rules.
+- **HARD:** a power meter swings while your finger is down. Release in **green** for an accurate shot. Red often flies over the bar but can beat the keeper's hands; yellow is soft and easier to save. The keeper also learns your favourite zones.
+
+In 3D a goal ends with a close-up of the scorer.
+
 ## Controls
 | Touch | Keyboard (as in the original) | Action |
 |---|---|---|

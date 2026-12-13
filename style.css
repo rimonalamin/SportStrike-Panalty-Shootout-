@@ -166,3 +166,26 @@ dt { color: #ffd94d; }
   position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; pointer-events: none;
   border: 2px solid rgba(255,255,255,.75); background: radial-gradient(circle, rgba(255,217,26,.75) 0 9px, transparent 10px);
 }
+
+/* ---------- modes, two players, power meter ---------- */
+.modes { display: flex; gap: 12px; margin-bottom: 12px; }
+.modes .small { min-height: 36px; min-width: 104px; justify-content: center; border: 1px solid var(--gold); background: rgba(0,0,20,.7); font-family: Helvetica, Arial, sans-serif; }
+.result .modes { margin: 4px 0 0; }
+.vs { display: none; text-align: center; white-space: pre; }
+.result.two .vs { display: block; }
+.result.two .detail { font-size: 15px; color: #cce6ff; }
+.result.two .c-goal, .result.two .c-save, .result.two .c-miss, .result.two .score { display: none; }
+#power {
+  position: absolute; left: 50%; transform: translateX(-50%); width: min(72%, 300px); height: 16px; pointer-events: none;
+  bottom: calc(var(--sab) + 46px); border: 2px solid #fff; border-radius: 8px;
+  background: linear-gradient(90deg, #e0b020 0 55%, #1fd13f 55% 80%, #e8262f 80%);
+}
+#power[hidden] { display: none; }
+#power i { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: #fff; border: 1px solid #000; border-radius: 3px; }
+#power span { position: absolute; left: 0; right: 0; top: -19px; text-align: center; font: bold 11px Helvetica, Arial, sans-serif; text-shadow: 1px 1px 0 #000; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .modes { margin-bottom: 8px; }
+  .modes .small { min-height: 30px; }
+  #power { bottom: calc(var(--sab) + 10px); left: calc(var(--sal) + 14px); transform: none; width: 220px; }
+  .result .modes, .result .vs, .result .big { grid-column: 1 / -1; margin-bottom: 0; }
+}
