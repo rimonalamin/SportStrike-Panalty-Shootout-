@@ -33,12 +33,15 @@ let state = 'start';                 // start | aiming | shooting | result | gam
 let lastResult = null;               // goal | save | miss
 let selectedTarget = T_TC, keeperDive = T_TC;
 let goals = 0, saves = 0, misses = 0, shots = 0;
+// free aim: any point inside the goal. selectedTarget is the keeper zone that point falls in
+const AIM = { minX: 312, maxX: 688, minY: 403, maxY: 517 };
+let aimX = 500, aimY = 470, keeperOffX = 0, keeperOffY = 0, willSave = false;
 let ballX = BALL_START_X, ballY = BALL_START_Y, ballScale = 1, ballRot = 0, ballT = 0;
 let ballTX = 500, ballTY = 497, ballVX = 0, ballVY = 0, ballLaunched = false;
 let keeperT = 0, keeperDiving = false;
 let kickFrame = -1, resultTimer = 0, frameCount = 0;
 
-// modes: CLASSIC is the original game; HARD adds a power meter and a keeper who learns your habits
+// modes: NORMAL has free aim; HARD adds a power meter and a keeper who learns your habits
 let hard = false, twoPlayers = false;
 try { hard = localStorage.getItem('sportstrike-hard') === '1'; twoPlayers = localStorage.getItem('sportstrike-two') === '1'; } catch (_) { /* private mode */ }
 const NAMES = ['RIMON', 'PLAYER 2'];
@@ -353,7 +356,7 @@ const KSKIN = rgb(.93,.74,.60), KYEL = rgb(.98,.85,.10), KDARK = rgb(.08,.08,.10
 
 function drawGoalkeeper() {
   const e = keeperT * keeperT * (3 - 2 * keeperT), d = keeperDive;
-  const hx = 500 + (keeperHipX[d] - 500) * e, hy = 441 + (keeperHipY[d] - 441) * e;
+  const hx = 500 + (keeperHipX[d] + keeperOffX - 500) * e, hy = 441 + (keeperHipY[d] + keeperOffY - 441) * e;
   const ang = keeperAngle[d] * e * PI / 180;
   const idle = (state === 'aiming' || state === 'start') ? 1.5 * Math.sin(frameCount * .12) : 0;
   const armA = (38 + 130 * e) * PI / 180, spread = (7 + 12 * e) * PI / 180;
@@ -487,8 +490,9 @@ function drawFootball() {
 /* ---------- aim indicator ---------- */
 const DASH = [16, 16], NODASH = [];
 function drawAimIndicator() {
-  for (let i = 0; i < 5; i++) ring(targetX[i], targetY[i], 18, 'rgba(255,255,255,.30)', 2);
-  const tx = targetX[selectedTarget], ty = targetY[selectedTarget];
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
+  ctx.strokeRect(AIM.minX, AIM.minY, AIM.maxX - AIM.minX, AIM.maxY - AIM.minY); ctx.setLineDash(NODASH);
+  const tx = aimX, ty = aimY;
   const pulse = 1 + .15 * Math.sin(frameCount * .2), red = rgb(1,.2,.1);
   circle(tx, ty, 22 * pulse, rgb(1,.85,.1,.35));
   ring(tx, ty, 22 * pulse, red, 3);
@@ -563,6 +567,7 @@ function render() {
 
 // read-only view of the game for the 3D renderer
 const snapshot = {
+  get aimX() { return aimX; }, get aimY() { return aimY; }, get keeperOffX() { return keeperOffX; }, get keeperOffY() { return keeperOffY; },
   get turn() { return turn; }, get state() { return state; }, get frameCount() { return frameCount; }, get lastResult() { return lastResult; },
   get selectedTarget() { return selectedTarget; }, get keeperDive() { return keeperDive; }, get keeperT() { return keeperT; },
   get kickFrame() { return kickFrame; }, get resultTimer() { return resultTimer; },
@@ -630,8 +635,8 @@ function updateHud() {
   const match = `${NAMES[0]} ${players[0].goals} - ${players[1].goals} ${NAMES[1]}`;
   if (state === 'aiming') {
     setBanner('SELECT YOUR DIRECTION', twoPlayers
-      ? `${NAMES[turn]}  -  SHOT ${shots + 1}/${MAX_SHOTS}  -  ${targetName[selectedTarget]}`
-      : `SHOT ${shots + 1} OF ${MAX_SHOTS}  -  TARGET: ${targetName[selectedTarget]}`, '#fff', false);
+      ? `${NAMES[turn]}  -  SHOT ${shots + 1}/${MAX_SHOTS}  -  ${zoneName()}`
+      : `SHOT ${shots + 1} OF ${MAX_SHOTS}  -  TARGET: ${zoneName()}`, '#fff', false);
     $('hint').textContent = hard ? 'Hold, aim, release in GREEN' : 'Drag to aim \u2022 release to shoot';
   } else if (state === 'shooting') {
     setBanner('SHOOT!', twoPlayers ? match : `SHOT ${shots + 1} OF ${MAX_SHOTS}`, '#ffff33', false);
@@ -668,11 +673,11 @@ function nextShot() {
   if (lastResult && twoPlayers) {                         // the other player steps up
     turn = 1 - turn;
     ({ goals, saves, misses, shots } = players[turn]);
-    selectedTarget = T_TC;
+    selectedTarget = T_TC; aimX = 500; aimY = 470;
   }
   powerStart = frameCount;
   resetBall();
-  keeperT = 0; keeperDiving = false; kickFrame = -1; lastResult = null; resultTimer = 0;
+  keeperOffX = keeperOffY = 0; keeperT = 0; keeperDiving = false; kickFrame = -1; lastResult = null; resultTimer = 0;
   state = shots >= MAX_SHOTS ? 'gameover' : 'aiming';
   if (state === 'gameover') sound.play('fulltime');
   drag.id = null;
@@ -681,27 +686,33 @@ function nextShot() {
 function resetGame() {
   goals = saves = misses = shots = 0;
   players = [newStats(), newStats()]; turn = 0; lastResult = null;
-  selectedTarget = T_TC;
+  selectedTarget = T_TC; aimX = 500; aimY = 470;
   confettiActive = false;
   nextShot();
   sound.play('whistle');
 }
 function shootBall() {
   if (state !== 'aiming') return;                         // cannot shoot twice
-  ballTX = targetX[selectedTarget];
-  ballTY = targetY[selectedTarget];
+  ballTX = aimX;
+  ballTY = aimY;
   const p = hard ? power() : 0;
   lastPower = p;
   const strong = hard && p > .8;
-  const missChance = !hard ? 14 : strong ? 4 + (p - .8) * 280 : 4;
-  if (rand(100) < missChance) {                           // inaccurate shot
-    if (strong || selectedTarget === T_TC || rand(2) === 0) ballTY = GOAL_T + 45;
-    else ballTX += ballTX < 500 ? -125 : 125;
-  }
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  const edge = Math.max(clamp01((Math.abs(aimX - 500) - 140) / 48), clamp01((aimY - 485) / 32));   // 0 safe .. 1 by the post
+  const missChance = !hard ? 7 + 18 * edge : strong ? 4 + 8 * edge + (p - .8) * 280 : 3 + 10 * edge;
+  const missed = rand(100) < missChance;
   const seen = players[turn].history;
   keeperDive = hard && seen.length && rand(100) < 50 ? seen[rand(seen.length)] : rand(5);
   if (hard && p < .55 && rand(100) < 25) keeperDive = selectedTarget;   // a soft shot is easy to read
   blasted = strong && rand(100) < 35;                     // too hot to hold
+  willSave = !missed && !blasted && keeperDive === selectedTarget && !(edge > .7 && rand(100) < 55);   // top corners often beat him
+  if (missed) {
+    if (strong || aimY > 470 || Math.abs(aimX - 500) < 90) ballTY = GOAL_T + 45;
+    else ballTX = aimX < 500 ? 265 - rand(25) : 735 + rand(25);
+  }
+  keeperOffX = willSave ? (aimX - targetX[keeperDive]) * .8 : 0;
+  keeperOffY = willSave ? Math.max(keeperDive === T_TC ? -22 : -12, (aimY - targetY[keeperDive]) * .8) : 0;
   flight = hard ? .016 + .012 * p : .022;
   seen.push(selectedTarget);
   keeperT = 0; keeperDiving = false; ballT = 0; ballLaunched = false;
@@ -714,7 +725,7 @@ function checkResult() {
   const dx = (ballTX - BALL_START_X) * .022, dy = (ballTY - BALL_START_Y) * .022;
   if (!inFrame) {
     lastResult = 'miss'; misses++; ballVX = dx; ballVY = dy;
-  } else if (keeperDive === selectedTarget && !blasted) {
+  } else if (willSave) {
     lastResult = 'save'; saves++;
     let dir = ballTX < 500 ? -1 : 1;
     if (selectedTarget === T_TC) dir = rand(2) ? 1 : -1;
@@ -769,8 +780,18 @@ function updateAnimation() {
 }
 
 /* ---------- touch / pointer input ---------- */
-function setTarget(t) {
-  if (state === 'aiming' && t !== selectedTarget) { selectedTarget = t; updateHud(); }
+function zoneName() {
+  const row = aimY > 478 ? 'TOP' : aimY < 443 ? 'BOTTOM' : 'MIDDLE';
+  const column = aimX < 440 ? 'LEFT' : aimX > 560 ? 'RIGHT' : 'CENTER';
+  return `${row} ${column}`;
+}
+function setAim(x, y) {
+  if (state !== 'aiming') return;
+  const before = zoneName();
+  aimX = Math.min(AIM.maxX, Math.max(AIM.minX, x));
+  aimY = Math.min(AIM.maxY, Math.max(AIM.minY, y));
+  selectedTarget = nearestZone(aimX, aimY);
+  if (zoneName() !== before) updateHud();
 }
 function nearestZone(wx, wy) {
   let best = 0, bd = Infinity;
@@ -785,24 +806,21 @@ const toWorldY = y => (view.oy - y) / view.s;
 const overGoal = (wx, wy) => wx > GOAL_L - 45 && wx < GOAL_R + 45 && wy > GOAL_B - 35 && wy < GOAL_T + 45;
 
 function aimFrom(x, y) {
-  const p = renderer3d ? renderer3d.pick(x, y) : null;
-  const wx = p ? p.x : toWorldX(x), wy = p ? p.y : toWorldY(y);
   drag.x = x; drag.y = y;
   if (Math.hypot(x - drag.sx, y - drag.sy) > 12) drag.moved = true;
-  if (overGoal(wx, wy)) {                    // finger on the goal: aim exactly there
-    drag.onGoal = true;
-    setTarget(nearestZone(wx, wy));
-  } else if (drag.moved) {                   // finger elsewhere: move the target like a trackpad
-    drag.onGoal = false;
-    setTarget(nearestZone(drag.ax + (x - drag.sx) / view.s * 1.8,
-                          drag.ay - (y - drag.sy) / view.s * 1.2));
+  if (drag.onGoal) {                          // started on the goal: aim exactly under the finger
+    const p = renderer3d ? renderer3d.pick(x, y) : null;
+    setAim(p ? p.x : toWorldX(x), p ? p.y : toWorldY(y));
+  } else if (drag.moved) {                    // started elsewhere: move the target like a trackpad
+    setAim(drag.ax + (x - drag.sx) / view.s * 1.4, drag.ay - (y - drag.sy) / view.s * 1.1);
   }
 }
 function pressStart(id, x, y) {
   if (state === 'result') { if (resultTimer >= 105) nextShot(); return; }
   if (state !== 'aiming' || drag.id !== null) return;      // one finger only
-  Object.assign(drag, { id, sx: x, sy: y, x, y, moved: false, onGoal: false,
-                        ax: targetX[selectedTarget], ay: targetY[selectedTarget] });
+  const p = renderer3d ? renderer3d.pick(x, y) : null;
+  Object.assign(drag, { id, sx: x, sy: y, x, y, moved: false, ax: aimX, ay: aimY,
+                        onGoal: overGoal(p ? p.x : toWorldX(x), p ? p.y : toWorldY(y)) });
   powerStart = frameCount;
   aimFrom(x, y);
 }
@@ -855,7 +873,7 @@ showMute();
 
 function showModes() {
   for (const b of document.querySelectorAll('.players')) b.textContent = twoPlayers ? '2 PLAYERS' : '1 PLAYER';
-  for (const b of document.querySelectorAll('.level')) b.textContent = hard ? 'HARD' : 'CLASSIC';
+  for (const b of document.querySelectorAll('.level')) b.textContent = hard ? 'HARD' : 'NORMAL';
 }
 function save(key, on) { try { localStorage.setItem(key, on ? '1' : '0'); } catch (_) { /* ignore */ } }
 for (const b of document.querySelectorAll('.players')) b.addEventListener('click', () => { twoPlayers = !twoPlayers; save('sportstrike-two', twoPlayers); showModes(); });
@@ -870,12 +888,7 @@ function updateMeter() {
 }
 
 /* ---------- keyboard (the original desktop controls) ---------- */
-const arrows = {
-  ArrowLeft:  t => t === T_TC ? T_TL : t === T_TR ? T_TC : t === T_BR ? T_BL : t,
-  ArrowRight: t => t === T_TL ? T_TC : t === T_TC ? T_TR : t === T_BL ? T_BR : t,
-  ArrowUp:    t => t === T_BL ? T_TL : t === T_BR ? T_TR : T_TC,
-  ArrowDown:  t => t === T_TR ? T_BR : (t === T_TL || t === T_TC) ? T_BL : t,
-};
+const arrows = { ArrowLeft: [-22, 0], ArrowRight: [22, 0], ArrowUp: [0, 14], ArrowDown: [0, -14] };
 const letters = { q: T_TL, w: T_TC, e: T_TR, a: T_BL, d: T_BR };
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -886,8 +899,8 @@ document.addEventListener('keydown', e => {
     else if (state === 'result' && resultTimer >= 105) nextShot();
   } else if (k === 'r') resetGame();
   else if (k === ' ') { e.preventDefault(); shootBall(); }
-  else if (k in letters) setTarget(letters[k]);
-  else if (arrows[e.key]) { e.preventDefault(); setTarget(arrows[e.key](selectedTarget)); }
+  else if (k in letters) setAim(targetX[letters[k]], targetY[letters[k]]);
+  else if (arrows[e.key]) { e.preventDefault(); setAim(aimX + arrows[e.key][0], aimY + arrows[e.key][1]); }
 });
 
 /* ---------- start up ---------- */

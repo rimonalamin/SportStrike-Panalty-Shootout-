@@ -13,7 +13,7 @@ Sounds are synthesised with Web Audio (no audio files). Use the SOUND button to 
 
 ## Modes (buttons on the start and final screens)
 - **1 / 2 players:** two players take turns on one phone, 5 shots each; the second wears red, number 7.
-- **CLASSIC:** the original rules.
+- **NORMAL:** aim anywhere inside the goal. Shots near the posts or bar are harder to save but miss more often.
 - **HARD:** a power meter swings while your finger is down. Release in **green** for an accurate shot. Red often flies over the bar but can beat the keeper's hands; yellow is soft and easier to save. The keeper also learns your favourite zones.
 
 In 3D a goal ends with a close-up of the scorer.
@@ -21,17 +21,17 @@ In 3D a goal ends with a close-up of the scorer.
 ## Controls
 | Touch | Keyboard (as in the original) | Action |
 |---|---|---|
-| Drag anywhere, release | Arrows, Q W E A D, then Space | Aim and shoot |
-| Tap inside the goal | | Shoot at that zone |
+| Drag anywhere, release | Arrows (fine aim), Q W E A D (jump), then Space | Aim and shoot |
+| Tap inside the goal | | Shoot at that exact spot |
 | Tap after a shot | Enter | Next shot (it also advances by itself) |
 | RESTART | R | Restart |
 
 A tap on the grass without dragging does nothing, so shots are not fired by accident.
 
-## Rules (unchanged from `main.cpp`)
-- 5 penalties; 5 zones: top left / centre / right, bottom left / right.
-- The keeper picks one of the 5 zones at random. Same zone as your shot = **SAVED**.
-- 14% of shots go wide or over the bar = **MISS**.
+## Rules
+- 5 penalties each. Aim at **any point inside the goal**.
+- The keeper dives to one of 5 areas (picked at random in NORMAL). If your shot is in his area he saves it, though shots right in the top corners often beat him.
+- Misses happen about 7% of the time in the middle and up to 25% right by the post or bar.
 - 4–5 goals: YOU WIN! · 2–3: GOOD PERFORMANCE · 0–1: TRY AGAIN.
 
 ## Differences from the desktop version

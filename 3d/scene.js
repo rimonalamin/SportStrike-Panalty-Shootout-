@@ -84,8 +84,7 @@ if (renderer) {
   const add = (parent, geo, material, x = 0, y = 0) => { const m = new THREE.Mesh(geo, material); m.position.set(x, y, 0); m.renderOrder = 5; parent.add(m); return m; };
   const aim = group(scene);
   const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
-  const zoneMat = flat(0xffffff, .35), redMat = flat(0xff331a, 1), goldMat = flat(0xffd91a, .35), arrowMat = flat(0xffff33, .95);
-  const zones = Array.from({ length: 5 }, () => add(aim, new THREE.RingGeometry(.3, .345, 32), zoneMat));
+  const redMat = flat(0xff331a, 1), goldMat = flat(0xffd91a, .35), arrowMat = flat(0xffff33, .95);
   const mark = group(aim);
   add(mark, new THREE.CircleGeometry(.4, 32), goldMat);
   add(mark, new THREE.RingGeometry(.38, .45, 32), redMat);
@@ -176,7 +175,7 @@ if (renderer) {
     }
     applyPose(keeper, settle ? held : dive);
 
-    const hx = 500 + (keeperHipX[d] - 500) * e2, hy = 441 + (keeperHipY[d] - 441) * e2;
+    const hx = 500 + (keeperHipX[d] + s.keeperOffX - 500) * e2, hy = 441 + (keeperHipY[d] + s.keeperOffY - 441) * e2;
     const stand = lerp(lerp(.9, gy(hy), e2), .98, settle);
     keeperPivot.position.set(gx(hx) + sway * (1 - e2), stand, .25);
     keeperPivot.rotation.z = keeperAngle[d] * e2 * DEG;
@@ -230,9 +229,7 @@ if (renderer) {
   function updateAim(s) {
     aim.visible = s.state === 'aiming';
     if (!aim.visible) return;
-    for (let k = 0; k < 5; k++) zones[k].position.set(gx(s.targetX[k]), gy(s.targetY[k]), .5);
-    const t = s.selectedTarget;
-    to.set(gx(s.targetX[t]), gy(s.targetY[t]), .52);
+    to.set(gx(s.aimX), gy(s.aimY), .52);
     mark.position.copy(to);
     mark.scale.setScalar(1 + .15 * Math.sin(s.frameCount * .2));
     from.set(0, BALL_R + .2, SPOT_Z - .3);
