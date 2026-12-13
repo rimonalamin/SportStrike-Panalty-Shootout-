@@ -6,7 +6,7 @@ HTML5 Canvas port of the C++ / OpenGL / FreeGLUT game
 
 ## Versions
 - **2D** (`index.html`): the faithful port of the original.
-- **3D** (`3d/`): the same rules, input, scoreboard and sound, drawn with [Three.js](https://threejs.org) r188dev (MIT licence, included in `3d/vendor/`). Falls back to the 2D view if WebGL is unavailable.
+- **3D** (`3d/`): the same rules, input, scoreboard and sound, with jointed players (run-up, kick, dives, celebrations), a roofed stadium with a reacting crowd, shadows, a rippling net and a camera that follows the shot. Drawn with [Three.js](https://threejs.org) r188dev (MIT licence, included in `3d/vendor/`). Falls back to the 2D view if WebGL is unavailable.
 
 The shooter is **RIMON**, number 10, in Bangladesh green and red.
 Sounds are synthesised with Web Audio (no audio files). Use the SOUND button to mute; on iPhone also check Silent mode.
