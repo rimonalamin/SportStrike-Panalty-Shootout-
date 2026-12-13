@@ -19,7 +19,7 @@
 
     <div id="hud">
       <div id="scoreboard">
-        <div class="cell player"><span>PLAYER</span><b>PLAYER 1</b></div>
+        <div class="cell player"><span>PLAYER</span><b>RIMON</b></div>
         <div class="cell"><span>GOALS</span><b id="goals" class="c-goal">0</b></div>
         <div class="cell"><span>SAVES</span><b id="saves" class="c-save">0</b></div>
         <div class="cell"><span>MISSES</span><b id="misses" class="c-miss">0</b></div>
@@ -34,7 +34,10 @@
 
     <div id="bottom">
       <span id="hint">Drag to aim &bull; release to shoot</span>
-      <button id="restart" type="button">&#8635; RESTART</button>
+      <span class="tools">
+        <button class="mute small" type="button"></button>
+        <button id="restart" class="small" type="button">&#8635; RESTART</button>
+      </span>
     </div>
 
     <section id="start" class="overlay">
@@ -58,6 +61,10 @@
       </div>
       <p class="beat">5 PENALTIES PER ROUND &ndash; BEAT THE GOALKEEPER!</p>
       <button id="play" class="big" type="button">PLAY</button>
+      <div class="extras">
+        <a class="small" href="3d/">PLAY IN 3D &rarr;</a>
+        <button class="mute small" type="button"></button>
+      </div>
     </section>
 
     <section id="gameover" class="overlay">

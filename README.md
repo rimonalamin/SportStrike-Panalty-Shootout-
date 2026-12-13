@@ -2,7 +2,14 @@
 
 HTML5 Canvas port of the C++ / OpenGL / FreeGLUT game
 [SportStrike](https://github.com/rimonalamin/SportStrike-Panalty-Shootout-) by AL Amin Rimon
-(Computer Graphics Lab project, Varendra University). Plain HTML, CSS and JavaScript; no libraries, no build step.
+(Computer Graphics Lab project, Varendra University). Plain HTML, CSS and JavaScript with no build step (only the 3D view uses a library).
+
+## Versions
+- **2D** (`index.html`): the faithful port of the original.
+- **3D** (`3d/`): the same rules, input, scoreboard and sound, drawn with [Three.js](https://threejs.org) r188dev (MIT licence, included in `3d/vendor/`). Falls back to the 2D view if WebGL is unavailable.
+
+The shooter is **RIMON**, number 10, in Bangladesh green and red.
+Sounds are synthesised with Web Audio (no audio files). Use the SOUND button to mute; on iPhone also check Silent mode.
 
 ## Controls
 | Touch | Keyboard (as in the original) | Action |
@@ -27,12 +34,12 @@ A tap on the grass without dragging does nothing, so shots are not fired by acci
 - Logic runs in fixed 16 ms steps, so speed is the same on 60 Hz and 120 Hz screens.
 
 ## Run locally
-    python3 -m http.server 8000
+    python3 -m http.server 8000      # needed for 3D; it does not load from a double-clicked file
 Open `http://localhost:8000`, or `http://<your-computer-ip>:8000` from an iPhone on the same Wi-Fi.
 
 ## Deploy to GitHub Pages
 1. Create a **public** repository, for example `sportstrike-web`.
-2. Upload `index.html`, `style.css`, `game.js` and the `assets` folder to its root (**Add file → Upload files**).
+2. Upload `index.html`, `style.css`, `game.js` and the `assets` and `3d` folders to its root (**Add file → Upload files**).
 3. **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch `main`, folder `/ (root)`, **Save**.
 4. After a minute or two the game is at `https://<username>.github.io/sportstrike-web/`.
 

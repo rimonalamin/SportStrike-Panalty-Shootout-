@@ -44,8 +44,76 @@ let confettiActive = false;
 /* ---------- DOM ---------- */
 const $ = id => document.getElementById(id);
 const app = $('app'), canvas = $('game'), hud = $('hud'), bottomBar = $('bottom');
-let ctx = canvas.getContext('2d', { alpha: false });
+const renderer3d = window.SportStrikeRenderer || null;   // set by 3d/scene.js
+let ctx = renderer3d ? null : canvas.getContext('2d', { alpha: false });
 const bg = document.createElement('canvas');          // cached static stadium
+
+/* ---------- sound (synthesised with Web Audio, no audio files) ---------- */
+const sound = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ac = null, out = null, noise = null, muted = false;
+  try { muted = localStorage.getItem('sportstrike-muted') === '1'; } catch (_) { /* private mode */ }
+
+  function unlock() {                      // iOS only starts audio from a user gesture
+    if (!AC) return;
+    if (!ac) {
+      ac = new AC();
+      out = ac.createGain(); out.gain.value = muted ? 0 : .8; out.connect(ac.destination);
+      noise = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state !== 'running') ac.resume();
+  }
+  function envelope(t, peak, attack, dur) {
+    const g = ac.createGain();
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    g.connect(out); return g;
+  }
+  function tone(type, f1, f2, at, dur, peak, attack = .01) {
+    const t = ac.currentTime + at, o = ac.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    o.connect(envelope(t, peak, attack, dur)); o.start(t); o.stop(t + dur + .05);
+  }
+  function hiss(filter, f1, f2, at, dur, peak, attack) {
+    const t = ac.currentTime + at, src = ac.createBufferSource(), bq = ac.createBiquadFilter();
+    src.buffer = noise; bq.type = filter; bq.Q.value = .8;
+    bq.frequency.setValueAtTime(f1, t); bq.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    src.connect(bq); bq.connect(envelope(t, peak, attack, dur)); src.start(t); src.stop(t + dur + .05);
+  }
+  function blow(at, dur) {                 // referee's whistle: two close tones
+    tone('square', 2300, 2300, at, dur, .07, .02); tone('square', 2390, 2390, at, dur, .06, .02);
+  }
+  const effects = {
+    whistle() { blow(0, .45); },
+    fulltime() { blow(.1, .25); blow(.45, .25); blow(.8, .8); },
+    kick() { tone('sine', 190, 45, 0, .16, .9, .005); hiss('lowpass', 1800, 300, 0, .09, .5, .003); },
+    goal() {
+      hiss('highpass', 3500, 2000, 0, .25, .25, .01);                  // net
+      hiss('bandpass', 700, 1300, 0, 2.4, 1.0, .25);                   // crowd roar
+      hiss('bandpass', 1800, 2200, .15, 1.9, .35, .3);
+      [523, 659, 784].forEach((f, i) => tone('triangle', f, f, .1 + i * .11, .5, .12));
+    },
+    save() {
+      tone('triangle', 140, 70, 0, .2, .8, .004); hiss('lowpass', 900, 200, 0, .15, .7, .004);
+      hiss('bandpass', 800, 450, .08, 1.3, .7, .15);                   // "ohh"
+    },
+    miss() { hiss('bandpass', 750, 260, 0, 1.3, .8, .2); tone('sawtooth', 260, 110, .05, .7, .07, .05); },
+  };
+  return {
+    unlock,
+    play(name) { if (ac && !muted && ac.state === 'running') effects[name](); },
+    get muted() { return muted; },
+    toggle() {
+      muted = !muted;
+      try { localStorage.setItem('sportstrike-muted', muted ? '1' : '0'); } catch (_) { /* ignore */ }
+      unlock();
+      if (out) out.gain.value = muted ? 0 : .8;
+    },
+  };
+})();
 
 /* ---------- drawing helpers ---------- */
 function rect(x1, y1, x2, y2, color) {
@@ -94,6 +162,12 @@ function resize() {
   const space = h - hudH - botH;
   const s = Math.max(0.1, Math.min(w / 520, space / (shortLandscape ? 538 : 550)));
   const extra = Math.max(0, space - 545 * s);
+  if (renderer3d) {
+    view.w = w; view.h = h; view.dpr = dpr;
+    view.s = renderer3d.resize(w, h, hudH, botH);
+    render();
+    return;
+  }
 
   view.w = w; view.h = h; view.dpr = dpr; view.s = s;
   view.ox = w / 2 - 500 * s;
@@ -315,20 +389,21 @@ function getKickPose() {
   else { const t = (f - 20) / (KICK_FRAMES - 20); kickTheta = (CONTACT_THETA + 14) * (1 - t); kickSc = CONTACT_SC + (1 - CONTACT_SC) * t; }
 }
 
-const SKIN = rgb(.93,.74,.60), RED = rgb(.85,.10,.12);
+const SKIN = rgb(.93,.74,.60), RED = '#f42a41', GREEN = '#006a4e', DKGREEN = '#00533d';
 
 function drawPlayerLeg(hipX, angle, yscale) {
   ctx.save(); ctx.translate(hipX, 80); ctx.rotate(angle * PI / 180); ctx.scale(1, yscale);
   rect(-5, -30, 5, 0, SKIN);
-  rect(-4.5, -70, 4.5, -30, RED);
-  rect(-4.5, -46, 4.5, -42, '#fff');
+  rect(-4.5, -70, 4.5, -30, GREEN);
+  rect(-4.5, -46, 4.5, -42, RED);
   poly(rgb(.05,.05,.05), -5.5, -69, 5.5, -69, 7.5, -80, -7.5, -80);
   rect(-3, -78, 3, -75, rgb(1,.6,0));
   ctx.restore();
 }
 function drawPlayerArm(shoulderX, angle) {
   ctx.save(); ctx.translate(shoulderX, 120); ctx.rotate(angle * PI / 180);
-  rect(-4.5, -18, 4.5, 3, RED);
+  rect(-4.5, -18, 4.5, 3, GREEN);
+  rect(-4.5, -18, 4.5, -15, RED);
   rect(-4, -36, 4, -18, SKIN);
   circle(0, -39, 4.5, SKIN);
   ctx.restore();
@@ -342,11 +417,14 @@ function drawPlayer() {
   ellipse(0, 0, 34, 7, 'rgba(0,0,0,.3)');
   drawPlayerLeg(10, kickTheta, kickSc);                   // kicking leg
   drawPlayerLeg(-10, -2, 1);                              // standing leg
-  poly('#fff', -18, 62, 18, 62, 17, 88, -17, 88);         // shorts
-  rect(-.8, 62, .8, 72, rgb(.35,.35,.40));
-  poly(RED, -17, 84, 17, 84, 23, 124, -23, 124);          // jersey
-  rect(-17, 84, 17, 88, '#fff');
-  text(0, 100, '10', 18, '#fff');
+  poly(DKGREEN, -18, 62, 18, 62, 17, 88, -17, 88);        // shorts
+  rect(-.8, 62, .8, 72, '#00392a');
+  poly(GREEN, -17, 84, 17, 84, 23, 124, -23, 124);        // Bangladesh green jersey
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.stroke();
+  rect(-17, 84, 17, 88, RED);
+  rect(-9, 121, 9, 124, RED);                             // collar
+  text(0, 111, 'RIMON', 10, '#fff');
+  text(0, 92, '10', 19, '#fff');
   drawPlayerArm(-23, -(12 + 35 * k));
   drawPlayerArm(23, 12 + 35 * k);
   rect(-5, 124, 5, 132, SKIN);
@@ -451,6 +529,7 @@ function drawTouchFeedback() {
 
 function render() {
   if (!view.w) return;
+  if (renderer3d) { renderer3d.render(snapshot); return; }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(bg, 0, 0);
   worldTransform();
@@ -463,6 +542,16 @@ function render() {
   drawConfetti();
   drawTouchFeedback();
 }
+
+// read-only view of the game for the 3D renderer
+const snapshot = {
+  get state() { return state; }, get frameCount() { return frameCount; }, get lastResult() { return lastResult; },
+  get selectedTarget() { return selectedTarget; }, get keeperDive() { return keeperDive; }, get keeperT() { return keeperT; },
+  get kickFrame() { return kickFrame; }, get resultTimer() { return resultTimer; },
+  get ballX() { return ballX; }, get ballY() { return ballY; }, get ballRot() { return ballRot; }, get ballT() { return ballT; },
+  get ballTX() { return ballTX; }, get ballTY() { return ballTY; }, get ballLaunched() { return ballLaunched; },
+  get confettiActive() { return confettiActive; }, confetti, drag, targetX, targetY,
+};
 
 /* ---------- stroke lettering (the look of the GLUT stroke font) ---------- */
 // glyphs on a 0..10 wide, 0..14 tall grid: [advance, path]
@@ -545,6 +634,7 @@ function nextShot() {
   resetBall();
   keeperT = 0; keeperDiving = false; kickFrame = -1; lastResult = null; resultTimer = 0;
   state = shots >= MAX_SHOTS ? 'gameover' : 'aiming';
+  if (state === 'gameover') sound.play('fulltime');
   drag.id = null;
   updateHud();
 }
@@ -553,6 +643,7 @@ function resetGame() {
   selectedTarget = T_TC;
   confettiActive = false;
   nextShot();
+  sound.play('whistle');
 }
 function shootBall() {
   if (state !== 'aiming') return;                         // cannot shoot twice
@@ -582,6 +673,7 @@ function checkResult() {
     lastResult = 'goal'; goals++; ballVX = dx * .35; ballVY = dy * .35;
     spawnConfetti();
   }
+  sound.play(lastResult === 'goal' ? 'goal' : lastResult === 'save' ? 'save' : 'miss');
   shots++; resultTimer = 0; state = 'result';
   updateHud();
 }
@@ -591,7 +683,7 @@ function updateAnimation() {
   if (kickFrame >= 0 && ++kickFrame >= KICK_FRAMES) kickFrame = -1;
 
   if (state === 'shooting') {
-    if (!ballLaunched && kickFrame >= 14) { ballLaunched = true; keeperDiving = true; }
+    if (!ballLaunched && kickFrame >= 14) { ballLaunched = true; keeperDiving = true; sound.play('kick'); }
     if (ballLaunched) {
       ballT = Math.min(1, ballT + .022);
       ballX = BALL_START_X + (ballTX - BALL_START_X) * ballT;
@@ -642,7 +734,8 @@ const toWorldY = y => (view.oy - y) / view.s;
 const overGoal = (wx, wy) => wx > GOAL_L - 45 && wx < GOAL_R + 45 && wy > GOAL_B - 35 && wy < GOAL_T + 45;
 
 function aimFrom(x, y) {
-  const wx = toWorldX(x), wy = toWorldY(y);
+  const p = renderer3d ? renderer3d.pick(x, y) : null;
+  const wx = p ? p.x : toWorldX(x), wy = p ? p.y : toWorldY(y);
   drag.x = x; drag.y = y;
   if (Math.hypot(x - drag.sx, y - drag.sy) > 12) drag.moved = true;
   if (overGoal(wx, wy)) {                    // finger on the goal: aim exactly there
@@ -696,6 +789,17 @@ for (const n of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'])
 $('play').addEventListener('click', resetGame);
 $('again').addEventListener('click', resetGame);
 $('restart').addEventListener('click', resetGame);
+
+for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
+  document.addEventListener(n, sound.unlock, true);
+function showMute() {
+  for (const b of document.querySelectorAll('.mute')) {
+    b.textContent = sound.muted ? '\u{1F507} SOUND OFF' : '\u{1F50A} SOUND ON';
+    b.setAttribute('aria-pressed', String(sound.muted));
+  }
+}
+for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => { sound.toggle(); showMute(); });
+showMute();
 
 /* ---------- keyboard (the original desktop controls) ---------- */
 const arrows = {
